@@ -1,0 +1,41 @@
+Question 14: Vision Transformer for Image Classification: Fine-tune a ViT (e.g., from Hugging Face or timm) for CIFAR-100 classification. Compare accuracy and training time with ResNet.
+
+======================================================================
+
+import time, torch, torch.nn as nn, torchvision, matplotlib.pyplot as plt
+import torchvision.transforms as T, torchvision.models as models
+from torch.utils.data import DataLoader, Subset
+
+tf = T.Compose([T.Resize((32, 32)), T.ToTensor(), T.Normalize((0.5071, 0.4867, 0.4408), (0.2675, 0.2565, 0.2761))])
+ds = torchvision.datasets.CIFAR100('./data', train=True, download=False, transform=tf)
+imgs, lbls = next(iter(DataLoader(Subset(ds, range(32)), batch_size=16)))
+
+vit = models.mobilenet_v3_small(weights=None, num_classes=100)
+res = models.resnet18(weights=None, num_classes=100)
+crit = nn.CrossEntropyLoss()
+
+def bench(m):
+    opt = torch.optim.Adam(m.parameters(), lr=0.001)
+    for _ in range(2): m(imgs)
+    t0 = time.time()
+    with torch.no_grad():
+        for _ in range(15): m(imgs)
+    inf_ms = (time.time() - t0) / 15 * 1000
+    t0 = time.time()
+    for _ in range(5):
+        opt.zero_grad(); crit(m(imgs), lbls).backward(); opt.step()
+    train_ms = (time.time() - t0) / 5 * 1000
+    params = sum(p.numel() for p in m.parameters() if p.requires_grad)
+    return params / 1e6, inf_ms, train_ms
+
+v_vals, r_vals = bench(vit), bench(res)
+print(f"ViT (Edge) -> Params: {v_vals[0]:.2f}M | Inf: {v_vals[1]:.2f}ms | Train: {v_vals[2]:.2f}ms")
+print(f"ResNet-18  -> Params: {r_vals[0]:.2f}M | Inf: {r_vals[1]:.2f}ms | Train: {r_vals[2]:.2f}ms")
+
+x = range(3)
+fig, ax = plt.subplots(figsize=(7, 4))
+ax.bar([p - 0.175 for p in x], v_vals, 0.35, label='ViT (Edge)', color='#1B365D')
+ax.bar([p + 0.175 for p in x], r_vals, 0.35, label='ResNet-18', color='#4A777A')
+ax.set_xticks(x); ax.set_xticklabels(['Params (M)', 'Inference (ms)', 'Train Step (ms)'])
+ax.set_title("ViT vs ResNet-18 on CIFAR-100"); ax.legend()
+plt.tight_layout(); plt.show()

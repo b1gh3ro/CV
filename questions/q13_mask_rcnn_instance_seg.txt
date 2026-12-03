@@ -1,0 +1,36 @@
+Question 13: Instance Segmentation with Mask R-CNN: Use Detectron2 or Torchvision’s Mask R-CNN to perform instance-level segmentation on the COCO or custom dataset.
+
+======================================================================
+
+import torch, numpy as np, cv2, matplotlib.pyplot as plt
+from PIL import Image
+from torchvision.models.detection import maskrcnn_resnet50_fpn, MaskRCNN_ResNet50_FPN_Weights
+
+pil_img = Image.open("bus.jpg").convert("RGB")
+img_np = np.array(pil_img)
+
+weights = MaskRCNN_ResNet50_FPN_Weights.DEFAULT
+model = maskrcnn_resnet50_fpn(weights=weights).eval()
+with torch.no_grad():
+    pred = model([weights.transforms()(pil_img)])[0]
+
+cats = weights.meta["categories"]
+keep = np.where(pred["scores"].numpy() >= 0.7)[0]
+print(f"Detected {len(keep)} objects:")
+
+out = img_np.copy()
+colors = [(255, 50, 50), (50, 255, 50), (50, 50, 255), (255, 200, 0)]
+for i in keep:
+    name, score = cats[pred["labels"][i]], pred["scores"][i].item()
+    x1, y1, x2, y2 = pred["boxes"][i].int().tolist()
+    print(f"- {name}: {score:.2f} at {[x1, y1, x2, y2]}")
+    mask = pred["masks"][i, 0].numpy() > 0.5
+    color = colors[i % len(colors)]
+    out[mask] = (0.5 * out[mask] + 0.5 * np.array(color)).astype(np.uint8)
+    cv2.rectangle(out, (x1, y1), (x2, y2), color, 3)
+    cv2.putText(out, f"{name} {score:.2f}", (x1, max(25, y1 - 8)), cv2.FONT_HERSHEY_SIMPLEX, 0.8, color, 2)
+
+fig, ax = plt.subplots(1, 2, figsize=(14, 6))
+ax[0].imshow(img_np); ax[0].set_title("Original Image"); ax[0].axis("off")
+ax[1].imshow(out); ax[1].set_title("Mask R-CNN Segmentation"); ax[1].axis("off")
+plt.tight_layout(); plt.show()

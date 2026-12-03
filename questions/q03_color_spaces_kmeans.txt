@@ -1,0 +1,20 @@
+Question 3: Given flowers.jpg. Convert image to RGB, HSV, and LAB and display each channel separately. Use HSV thresholding to extract only green/yellow regions. Apply K-means clustering with k=3 and k=5 for color segmentation and compare results.
+
+======================================================================
+
+import cv2, numpy as np, matplotlib.pyplot as plt
+
+img = cv2.resize(cv2.imread('flowers.jpg'), (100, 100))
+rgb, hsv, lab = cv2.cvtColor(img, cv2.COLOR_BGR2RGB), cv2.cvtColor(img, cv2.COLOR_BGR2HSV), cv2.cvtColor(img, cv2.COLOR_BGR2LAB)
+hsv_seg = cv2.bitwise_and(rgb, rgb, mask=cv2.inRange(hsv, (20, 40, 40), (85, 255, 255)))
+
+def km(k):
+    _, lbl, ctr = cv2.kmeans(rgb.reshape(-1, 3).astype(np.float32), k, None, (1, 5, 1.0), 3, cv2.KMEANS_RANDOM_CENTERS)
+    return np.uint8(ctr)[lbl.flatten()].reshape(rgb.shape)
+
+disp = [*cv2.split(rgb), *cv2.split(hsv), *cv2.split(lab), hsv_seg, km(3), km(5)]
+names = ['R', 'G', 'B', 'H', 'S', 'V', 'L', 'A', 'B', 'HSV Mask', 'K=3', 'K=5']
+plt.figure(figsize=(10, 7))
+for i, (im, n) in enumerate(zip(disp, names), 1):
+    plt.subplot(3, 4, i); plt.imshow(im, cmap='gray' if i <= 9 else None); plt.title(n); plt.axis('off')
+plt.tight_layout(); plt.show()

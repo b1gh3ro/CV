@@ -1,0 +1,43 @@
+Question 5: Modify the basic CNN by adding Batch Normalization and Dropout (0.3). Train with Data Augmentation (Random Horizontal Flip, Rotation). Compare accuracy with and without augmentation and display Confusion Matrix.
+
+======================================================================
+
+import torch, torch.nn as nn, torchvision, numpy as np, matplotlib.pyplot as plt
+import torchvision.transforms as T
+from torch.utils.data import DataLoader, Subset
+from sklearn.metrics import confusion_matrix, ConfusionMatrixDisplay
+
+base_t = T.Compose([T.ToTensor(), T.Normalize((0.5,), (0.5,))])
+aug_t = T.Compose([T.RandomHorizontalFlip(), T.RandomRotation(10), T.ToTensor(), T.Normalize((0.5,), (0.5,))])
+
+class RegularizedCNN(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.net = nn.Sequential(
+            nn.Conv2d(3, 16, 3, padding=1), nn.BatchNorm2d(16), nn.ReLU(), nn.MaxPool2d(2),
+            nn.Conv2d(16, 32, 3, padding=1), nn.BatchNorm2d(32), nn.ReLU(), nn.MaxPool2d(2),
+            nn.Flatten(), nn.Linear(32 * 8 * 8, 64), nn.ReLU(), nn.Dropout(0.3), nn.Linear(64, 10)
+        )
+    def forward(self, x): return self.net(x)
+
+def train_and_eval(t_form):
+    train_ldr = DataLoader(Subset(torchvision.datasets.CIFAR10('./data', train=True, download=False, transform=t_form), range(1000)), batch_size=64, shuffle=True)
+    test_ldr = DataLoader(Subset(torchvision.datasets.CIFAR10('./data', train=False, download=False, transform=base_t), range(200)), batch_size=64)
+    m, crit = RegularizedCNN(), nn.CrossEntropyLoss()
+    opt = torch.optim.Adam(m.parameters(), lr=0.002)
+    m.train()
+    for _ in range(5):
+        for x, y in train_ldr:
+            opt.zero_grad(); crit(m(x), y).backward(); opt.step()
+    m.eval()
+    preds, targets = [], []
+    with torch.no_grad():
+        for x, y in test_ldr:
+            preds.extend(m(x).argmax(1).numpy()); targets.extend(y.numpy())
+    return (np.array(preds) == np.array(targets)).mean() * 100, preds, targets
+
+acc_noaug, _, _ = train_and_eval(base_t)
+acc_aug, preds, targets = train_and_eval(aug_t)
+print(f"Accuracy Without Augmentation: {acc_noaug:.2f}% | With Augmentation: {acc_aug:.2f}%")
+ConfusionMatrixDisplay(confusion_matrix(targets, preds)).plot()
+plt.title("Confusion Matrix (With Augmentation)"); plt.show()

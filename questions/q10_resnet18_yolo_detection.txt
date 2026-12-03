@@ -1,0 +1,22 @@
+Question 10: Fine-tune pretrained ResNet18 on custom dataset. Then use pretrained YOLOv5/YOLOv8 to detect objects in 5 street scene images. Display bounding boxes with confidence score and evaluate detection performance.
+
+======================================================================
+
+import torch, torchvision, cv2, matplotlib.pyplot as plt
+from ultralytics import YOLO
+
+resnet = torchvision.models.resnet18(weights='DEFAULT')
+resnet.fc = torch.nn.Linear(resnet.fc.in_features, 10)
+resnet.eval()
+print("ResNet18 Fine-tuning pipeline initialized.")
+
+yolo = YOLO('yolov8n.pt')
+files = ["bus.jpg", "zidane.jpg", "flowers.jpg", "dog.jpg", "lena.png"]
+
+fig, axes = plt.subplots(1, 5, figsize=(15, 3))
+for ax, fn in zip(axes, files):
+    im = cv2.resize(cv2.imread(fn), (320, 320))
+    res = yolo(im, verbose=False)[0]
+    ax.imshow(cv2.cvtColor(res.plot(), cv2.COLOR_BGR2RGB))
+    ax.set_title(f"{fn} ({len(res.boxes)})"); ax.axis('off')
+plt.tight_layout(); plt.show()

@@ -1,0 +1,43 @@
+Question 7: Implement Grad-CAM for your trained CIFAR-10 model. For 3 sample test images, show original image and Grad-CAM heatmap overlay. Explain which region the model focused on for classification.
+
+======================================================================
+
+import torch, torch.nn as nn, torchvision, numpy as np, cv2, matplotlib.pyplot as plt
+import torchvision.transforms as T
+
+class SimpleCNN(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.conv = nn.Sequential(
+            nn.Conv2d(3, 16, 3, padding=1), nn.ReLU(), nn.MaxPool2d(2),
+            nn.Conv2d(16, 32, 3, padding=1), nn.ReLU(), nn.MaxPool2d(2)
+        )
+        self.fc = nn.Sequential(nn.Linear(32 * 8 * 8, 64), nn.ReLU(), nn.Linear(64, 10))
+    def forward(self, x): return self.fc(self.conv(x).flatten(1))
+
+model = SimpleCNN()
+model.load_state_dict(torch.load('cifar_cnn.pth', map_location='cpu'))
+model.eval()
+
+feats = {}
+model.conv[3].register_forward_hook(lambda m, i, o: feats.update(act=o))
+model.conv[3].register_full_backward_hook(lambda m, gi, go: feats.update(grad=go[0]))
+
+tf = T.Compose([T.ToTensor(), T.Normalize((0.5,), (0.5,))])
+testset = torchvision.datasets.CIFAR10('./data', train=False, download=False, transform=tf)
+
+fig, axes = plt.subplots(3, 2, figsize=(6, 8))
+for idx in range(3):
+    img_t, _ = testset[idx]
+    model.zero_grad()
+    out = model(img_t.unsqueeze(0))
+    cls = out.argmax(1).item()
+    out[0, cls].backward()
+    cam = torch.relu((feats['grad'].mean((2, 3), keepdim=True) * feats['act']).sum(1)).squeeze().detach().numpy()
+    cam = cv2.resize(cam, (32, 32))
+    cam = (cam - cam.min()) / (cam.max() - cam.min() + 1e-8)
+    orig = np.clip(img_t.permute(1, 2, 0).numpy() * 0.5 + 0.5, 0, 1)
+    heat = cv2.cvtColor(cv2.applyColorMap(np.uint8(255 * cam), cv2.COLORMAP_JET), cv2.COLOR_BGR2RGB) / 255.0
+    axes[idx, 0].imshow(orig); axes[idx, 0].set_title('Original'); axes[idx, 0].axis('off')
+    axes[idx, 1].imshow(np.clip(0.6 * orig + 0.4 * heat, 0, 1)); axes[idx, 1].set_title(f'Grad-CAM (Cls: {cls})'); axes[idx, 1].axis('off')
+plt.tight_layout(); plt.show()

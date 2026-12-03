@@ -1,0 +1,41 @@
+Question 6: Load your trained CIFAR-10 model. Visualize first Conv layer filters (16 filters). Take one test image and visualize feature maps / activation maps from Conv1 and Conv2 layers. Write observation on what early vs deep layers capture.
+
+======================================================================
+
+import torch, torch.nn as nn, torchvision, matplotlib.pyplot as plt
+import torchvision.transforms as T
+
+class SimpleCNN(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.conv = nn.Sequential(
+            nn.Conv2d(3, 16, 3, padding=1), nn.ReLU(), nn.MaxPool2d(2),
+            nn.Conv2d(16, 32, 3, padding=1), nn.ReLU(), nn.MaxPool2d(2)
+        )
+        self.fc = nn.Sequential(nn.Linear(32 * 8 * 8, 64), nn.ReLU(), nn.Linear(64, 10))
+    def forward(self, x):
+        c1 = self.conv[1](self.conv[0](x))
+        c2 = self.conv[4](self.conv[3](self.conv[2](c1)))
+        return self.fc(self.conv[5](c2).flatten(1)), c1, c2
+
+model = SimpleCNN()
+model.load_state_dict(torch.load('cifar_cnn.pth', map_location='cpu'))
+model.eval()
+
+f = model.conv[0].weight.data
+f = (f - f.min()) / (f.max() - f.min() + 1e-8)
+fig, ax = plt.subplots(2, 8, figsize=(10, 3))
+for i in range(16):
+    ax[i // 8, i % 8].imshow(f[i].permute(1, 2, 0).numpy()); ax[i // 8, i % 8].axis('off')
+plt.suptitle('Conv1 Layer: 16 Learned Filters'); plt.show()
+
+tf = T.Compose([T.ToTensor(), T.Normalize((0.5,), (0.5,))])
+img, _ = torchvision.datasets.CIFAR10('./data', train=False, download=False, transform=tf)[0]
+with torch.no_grad():
+    _, act1, act2 = model(img.unsqueeze(0))
+
+for act, title in [(act1, 'Conv1 Activations (Edges, colors)'), (act2, 'Conv2 Activations (Textures, parts)')]:
+    fig, ax = plt.subplots(1, 8, figsize=(10, 2))
+    for i in range(8):
+        ax[i].imshow(act[0, i].numpy(), cmap='viridis'); ax[i].axis('off')
+    plt.suptitle(title); plt.show()

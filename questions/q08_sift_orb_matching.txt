@@ -1,0 +1,24 @@
+Question 8: Given img1.jpg and img2.jpg (same scene different angle). Extract SIFT and ORB keypoints and descriptors. Match features using BFMatcher with Lowe's ratio test. Count good matches for SIFT vs ORB, display matching lines and state which is better.
+
+======================================================================
+
+import cv2, matplotlib.pyplot as plt
+
+img1 = cv2.imread('flowers.jpg', 0)
+img2 = cv2.imread('flowers2.jpg', 0)
+
+def match(det, norm):
+    kp1, d1 = det.detectAndCompute(img1, None)
+    kp2, d2 = det.detectAndCompute(img2, None)
+    good = [m for m, n in cv2.BFMatcher(norm).knnMatch(d1, d2, k=2) if m.distance < 0.75 * n.distance]
+    return good, cv2.drawMatches(img1, kp1, img2, kp2, good[:30], None, flags=2)
+
+good_sift, img_s = match(cv2.SIFT_create(500), cv2.NORM_L2)
+good_orb, img_o = match(cv2.ORB_create(500), cv2.NORM_HAMMING)
+print(f"SIFT good matches: {len(good_sift)} | ORB good matches: {len(good_orb)}")
+print("SIFT provides better rotation/scale invariance; ORB runs faster.")
+
+plt.figure(figsize=(12, 6))
+plt.subplot(2, 1, 1); plt.imshow(img_s); plt.title(f'SIFT Matches ({len(good_sift)})'); plt.axis('off')
+plt.subplot(2, 1, 2); plt.imshow(img_o); plt.title(f'ORB Matches ({len(good_orb)})'); plt.axis('off')
+plt.tight_layout(); plt.show()

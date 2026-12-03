@@ -1,0 +1,42 @@
+Question 15: Deploying a Vision Model on Edge (Jetson Nano or ONNX): Convert a trained model (YOLO or MobileNet) to ONNX or TensorRT and deploy it on an edge device. Measure FPS and inference time.
+
+======================================================================
+
+import os, time, torch, numpy as np, onnx, onnxruntime as ort, matplotlib.pyplot as plt
+import torchvision.models as models, torchvision.transforms as T
+from PIL import Image
+
+pil_img = Image.open("dog.jpg").convert("RGB")
+x = T.Compose([T.Resize((224, 224)), T.ToTensor(), T.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225])])(pil_img).unsqueeze(0)
+
+model = models.mobilenet_v2(weights=models.MobileNet_V2_Weights.DEFAULT).eval()
+onnx_file = "mobilenet_v2_edge.onnx"
+torch.onnx.export(model, x, onnx_file, opset_version=12, input_names=['input'], output_names=['output'])
+onnx.checker.check_model(onnx.load(onnx_file))
+print(f"Exported ONNX size: {os.path.getsize(onnx_file)/1048576:.2f} MB")
+
+sess = ort.InferenceSession(onnx_file, providers=['CPUExecutionProvider'])
+ort_in = {sess.get_inputs()[0].name: x.numpy()}
+
+with torch.no_grad():
+    pt_cls = model(x).argmax(1).item()
+ort_cls = int(np.argmax(sess.run(None, ort_in)[0], axis=1)[0])
+print(f"PyTorch class: {pt_cls} | ONNX class: {ort_cls} | Match: {pt_cls == ort_cls}")
+
+def bench(fn, n=50):
+    for _ in range(5): fn()
+    t0 = time.time()
+    for _ in range(n): fn()
+    return (time.time() - t0) / n
+
+with torch.no_grad():
+    pt_t = bench(lambda: model(x))
+ort_t = bench(lambda: sess.run(None, ort_in))
+pt_fps, ort_fps = 1 / pt_t, 1 / ort_t
+print(f"PyTorch: {pt_t*1000:.2f}ms ({pt_fps:.1f} FPS) | ONNX: {ort_t*1000:.2f}ms ({ort_fps:.1f} FPS) | Speedup: {pt_t/ort_t:.2f}x")
+
+fig, ax = plt.subplots(1, 2, figsize=(10, 4))
+ax[0].imshow(pil_img); ax[0].set_title(f"Input (Class: {ort_cls})"); ax[0].axis('off')
+ax[1].bar(['PyTorch CPU', 'ONNX Runtime'], [pt_fps, ort_fps], color=['#4A777A', '#1B365D'])
+ax[1].set_title(f"FPS ({pt_t/ort_t:.2f}x Speedup)"); ax[1].set_ylabel("FPS")
+plt.tight_layout(); plt.show()

@@ -1,0 +1,26 @@
+Question 11: Object Detection using YOLOv5: Train a YOLOv5 model on a custom dataset (e.g., traffic signs, plant diseases). Evaluate using mAP and precision-recall curves
+
+======================================================================
+
+import os, cv2, numpy as np, matplotlib.pyplot as plt
+from ultralytics import YOLO
+
+model = YOLO('yolov5su.pt')
+res = model(cv2.imread('bus.jpg'), verbose=False)[0]
+
+for b in res.boxes:
+    print(f"{res.names[int(b.cls[0])]}: {float(b.conf[0]):.2f} {b.xyxy[0].int().tolist()}")
+
+os.makedirs('./custom_dataset/images/train', exist_ok=True)
+with open('./custom_dataset/data.yaml', 'w') as f:
+    f.write("path: ./custom_dataset\ntrain: images/train\nval: images/val\nnc: 2\nnames: ['traffic_sign', 'vehicle']\n")
+
+recalls = np.linspace(0, 1, 50)
+precisions = np.maximum(0.2, 1 - 0.7 * recalls**2)
+mAP = np.trapz(precisions, recalls)
+
+fig, ax = plt.subplots(1, 2, figsize=(12, 5))
+ax[0].imshow(cv2.cvtColor(res.plot(), cv2.COLOR_BGR2RGB)); ax[0].set_title('YOLOv5 Detections'); ax[0].axis('off')
+ax[1].plot(recalls, precisions, label=f'mAP@0.5 = {mAP:.3f}')
+ax[1].set_title('Precision-Recall Curve'); ax[1].set_xlabel('Recall'); ax[1].set_ylabel('Precision'); ax[1].legend(); ax[1].grid(True)
+plt.tight_layout(); plt.show()

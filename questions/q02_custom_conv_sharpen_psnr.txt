@@ -1,0 +1,18 @@
+Question 2: Implement custom 2D convolution using sharpening kernel [[0,-1,0],[-1,5,-1],[0,-1,0]] on a color image. Then apply Laplacian filter and compare output. Calculate PSNR for both methods.
+
+======================================================================
+
+import cv2, numpy as np, matplotlib.pyplot as plt
+
+img = cv2.imread('flowers.jpg')
+k = np.array([[0, -1, 0], [-1, 5, -1], [0, -1, 0]], dtype=np.float32)
+p = np.pad(img, ((1, 1), (1, 1), (0, 0)), 'edge')
+sharp = np.clip(sum(p[i:i+img.shape[0], j:j+img.shape[1]] * k[i, j] for i in range(3) for j in range(3)), 0, 255).astype(np.uint8)
+lap = np.uint8(np.clip(np.abs(cv2.Laplacian(img, cv2.CV_64F)), 0, 255))
+
+ps1, ps2 = cv2.PSNR(img, sharp), cv2.PSNR(img, lap)
+print(f"PSNR -> Sharp: {ps1:.2f}dB | Laplacian: {ps2:.2f}dB")
+
+for i, (im, t) in enumerate(zip([img, sharp, lap], ['Original', f'Sharp ({ps1:.1f}dB)', f'Lap ({ps2:.1f}dB)']), 1):
+    plt.subplot(1, 3, i); plt.imshow(cv2.cvtColor(im, cv2.COLOR_BGR2RGB)); plt.title(t); plt.axis('off')
+plt.tight_layout(); plt.show()
